@@ -13,7 +13,7 @@
           <div class="barcode-section">
             <el-input
                 v-model="barcode"
-                placeholder="请扫描商品条码或输入条码后按回车"
+                placeholder="请输入条码后按回车"
                 prefix-icon="Search"
                 clearable
                 size="large"
