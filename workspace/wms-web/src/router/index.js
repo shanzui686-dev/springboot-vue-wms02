@@ -212,9 +212,9 @@ function getToken() {
 router.beforeEach((to, from, next) => {
   // 设置页面标题
   if (to.meta.title) {
-    document.title = to.meta.title + ' - 超市进销存管理系统'
+    document.title = to.meta.title + ' - 阳光花城超市管理系统'
   } else {
-    document.title = '超市进销存管理系统'
+    document.title = '阳光花城超市管理系统'
   }
 
   // 获取Token

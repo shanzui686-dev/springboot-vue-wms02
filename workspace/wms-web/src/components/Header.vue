@@ -189,7 +189,7 @@ const cancelPwdChange = () => {
     
     <!-- 系统标题 -->
     <div style="flex: 1; text-align: center; font-size: 34px;">
-      <span>欢迎来到中小型超市进销存管理系统</span>
+      <span>欢迎来到阳光花城超市管理系统</span>
     </div>
     
     <!-- 用户下拉菜单 -->

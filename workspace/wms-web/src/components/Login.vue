@@ -10,7 +10,7 @@
     <!-- 登录卡片 -->
     <div class="login-card">
       <div class="card-header">
-        <h1 class="system-title">超市进销存管理系统</h1>
+        <h1 class="system-title">阳光花城超市管理系统</h1>
         <p class="system-subtitle">Supermarket Inventory Management System</p>
       </div>
 
