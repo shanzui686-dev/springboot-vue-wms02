@@ -32,6 +32,22 @@
 
 ## 5. 变更记录
 
+### 2026-12-30 密码加密 MD5 → BCrypt
+
+#### 一、安全变更
+- 新增/修改密码一律 **BCrypt 加盐哈希**（spring-security-crypto，strength=10），替代无盐 MD5
+- 登录由"账号+密码等值查询"改为**先查账号、再校验密码**（BCrypt 每次哈希不同）
+- **存量密码登录时自动升级**：旧 MD5 / 明文命中后立即重哈希为 BCrypt 写回，用户无感知，无需改库
+
+#### 二、后端变更
+- **新增** `wms/src/main/java/com/wms/common/PasswordUtils.java` — encode/verify/isBcrypt；verify 三级兼容（BCrypt→旧MD5→明文），MD5 仅存于该类的存量比对
+- `UserController`：/save、/update 改用 `PasswordUtils.encode`；/login、/jwtLogin 改为按账号查询+密码校验+自动升级；移除私有 MD5()
+- `UserServiceImpl.updatePassword`：原密码走 `PasswordUtils.verify`，新密码 `encode()`；移除私有 MD5()
+- `pom.xml`：新增 `spring-security-crypto` 依赖
+
+#### 三、不改动
+- 表结构（`password VARCHAR(100)` 已兼容 BCrypt 60 字符）、前端、`mod`/`saveorMod` 遗留接口
+
 ### 2026-12-30 菜单更名：用户账号管理 → 收银员账号管理
 
 - 菜单项"用户账号管理"（menuCode=user）更名为"收银员账号管理"，功能与权限不变（仅店长）
