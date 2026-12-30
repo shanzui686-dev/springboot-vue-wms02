@@ -13,6 +13,7 @@ import com.wms.entity.LoginDTO;
 import com.wms.entity.Menu;
 import com.wms.entity.User;
 import com.wms.common.JwtUtils;
+import com.wms.common.PasswordUtils;
 import com.wms.service.IMenuService;
 import com.wms.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,8 +23,6 @@ import jakarta.servlet.http.HttpSession;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 
 /**
  * <p>
@@ -54,9 +53,9 @@ public class UserController {
         @Log("新增用户")
         @PostMapping("/save")
         public Result save(@RequestBody User user){
-            // 对密码进行MD5加密
+            // 对密码进行BCrypt加密
             if(user.getPassword() != null && !user.getPassword().isEmpty()){
-                user.setPassword(MD5(user.getPassword()));
+                user.setPassword(PasswordUtils.encode(user.getPassword()));
             }
             return userService.save(user)?Result.suc():Result.fail();
         }
@@ -64,9 +63,9 @@ public class UserController {
         @Log("更新用户")
         @PostMapping("/update")
         public Result update(@RequestBody User user){
-            // 如果有密码字段且不为空,则进行MD5加密
+            // 如果有密码字段且不为空,则进行BCrypt加密
             if(user.getPassword() != null && !user.getPassword().isEmpty()){
-                user.setPassword(MD5(user.getPassword()));
+                user.setPassword(PasswordUtils.encode(user.getPassword()));
             }
             return userService.updateById(user)?Result.suc():Result.fail();
         }
@@ -86,36 +85,45 @@ public class UserController {
     @Log("用户登录")
     @PostMapping("/login")
     public Result login(@RequestBody User user, HttpSession session){
-        // 对输入的密码进行MD5加密
-        String encryptedPassword = MD5(user.getPassword());
-        
-        // 根据账号和加密后的密码查询用户
-        List list = userService.lambdaQuery()
+        // 按账号查询候选用户，再校验密码（BCrypt每次哈希不同，不能等值查询）
+        List<User> list = userService.lambdaQuery()
                 .eq(User::getNo, user.getNo())
-                .eq(User::getPassword, encryptedPassword)
                 .list();
-        
-        if(list.size() > 0){
-            User user1 = (User) list.get(0);
-            
+
+        User user1 = null;
+        for (User u : list) {
+            if (PasswordUtils.verify(user.getPassword(), u.getPassword())) {
+                user1 = u;
+                break;
+            }
+        }
+
+        if(user1 != null){
             // 校验账号是否被注销
             if("N".equals(user1.getIsValid())){
                 return Result.fail("该账号已被注销，无法登录");
             }
-            
+
+            // 存量MD5/明文密码命中后自动升级为BCrypt
+            if(!PasswordUtils.isBcrypt(user1.getPassword())){
+                user1.setPassword(PasswordUtils.encode(user.getPassword()));
+                userService.updateById(user1);
+            }
+
             // 将用户信息存入session
             session.setAttribute("user", user1);
             session.setAttribute("username", user1.getName());
             session.setAttribute("userId", user1.getId());
-            
+
             // 根据用户的roleId查询该角色有权访问的菜单列表
             List<Menu> allMenus = menuService.list();
             // 在内存中过滤包含roleId权限的菜单
+            final String roleId1 = String.valueOf(user1.getRoleId());
             List<Menu> filteredMenus = allMenus.stream()
-                    .filter(menu -> menu.getMenuRight() != null && 
-                            menu.getMenuRight().contains(String.valueOf(user1.getRoleId())))
+                    .filter(menu -> menu.getMenuRight() != null &&
+                            menu.getMenuRight().contains(roleId1))
                     .collect(Collectors.toList());
-            
+
             // 组装返回数据
             HashMap res = new HashMap();
             res.put("user", user1);
@@ -138,32 +146,44 @@ public class UserController {
             return Result.fail("账号和密码不能为空");
         }
         
-        // 对输入的密码进行MD5加密
-        String encryptedPassword = MD5(loginDTO.getPassword());
+        // 按账号查询候选用户，再校验密码（BCrypt每次哈希不同，不能等值查询）
         
-        // 根据账号和加密后的密码查询用户
+        // 根据账号查询用户
         List<User> list = userService.lambdaQuery()
                 .eq(User::getNo, loginDTO.getNo())
-                .eq(User::getPassword, encryptedPassword)
                 .list();
         
-        if(list.size() > 0){
-            User user = list.get(0);
+        User user = null;
+        for (User u : list) {
+            if (PasswordUtils.verify(loginDTO.getPassword(), u.getPassword())) {
+                user = u;
+                break;
+            }
+        }
+
+        if(user != null){
             
             // 校验账号是否被注销
             if("N".equals(user.getIsValid())){
                 return Result.fail("该账号已被注销，无法登录");
             }
             
+            // 存量MD5/明文密码命中后自动升级为BCrypt
+            if(!PasswordUtils.isBcrypt(user.getPassword())){
+                user.setPassword(PasswordUtils.encode(loginDTO.getPassword()));
+                userService.updateById(user);
+            }
+
             // 生成JWT Token（根据rememberMe参数设置过期时间）
             boolean rememberMe = loginDTO.getRememberMe() != null && loginDTO.getRememberMe();
             String token = JwtUtils.generateToken(user.getId(), user.getNo(), user.getRoleId(), rememberMe);
             
             // 根据用户的roleId查询该角色有权访问的菜单列表
             List<Menu> allMenus = menuService.list();
+            final String roleId2 = String.valueOf(user.getRoleId());
             List<Menu> filteredMenus = allMenus.stream()
-                    .filter(menu -> menu.getMenuRight() != null && 
-                            menu.getMenuRight().contains(String.valueOf(user.getRoleId())))
+                    .filter(menu -> menu.getMenuRight() != null &&
+                            menu.getMenuRight().contains(roleId2))
                     .collect(Collectors.toList());
             
             // 组装返回数据
@@ -364,28 +384,5 @@ public class UserController {
         IPage result=userService.page(page,lambdaQueryWrapper);
         System.out.println("total="+result.getTotal());
         return Result.suc(result.getRecords(),result.getTotal());
-    }
-
-    /**
-     * MD5加密方法
-     * @param input 待加密的字符串
-     * @return 加密后的32位十六进制字符串
-     */
-    private String MD5(String input) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("MD5");
-            byte[] messageDigest = md.digest(input.getBytes());
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : messageDigest) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) {
-                    hexString.append('0');
-                }
-                hexString.append(hex);
-            }
-            return hexString.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException("MD5加密失败", e);
-        }
     }
 }
