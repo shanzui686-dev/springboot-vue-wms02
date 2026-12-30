@@ -103,7 +103,7 @@ INSERT INTO menu (id, menuCode, menuName, menuLevel, menuParentCode, menuClick, 
 (5,  'sales',     '销售管理', '1', '0', '', '0,2',   'Index', 'Money'),
 
 -- 二级菜单：用户管理
-(10, 'user',      '用户账号管理',   '2', 'usermgt',  '/User',        '0',     'user/UserManage',       'User'),
+(10, 'user',      '收银员账号管理', '2', 'usermgt',  '/User',        '0',     'user/UserManage',       'User'),
 (11, 'admin',     '管理员账号管理', '2', 'usermgt',  '/Admin',       '0',     'admin/AdminManage',     'UserFilled'),
 
 -- 二级菜单：商品管理（店长+库存管理员）
